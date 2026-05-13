@@ -1,38 +1,52 @@
 import React, { useState, useEffect } from 'react';
 import { TeamMember } from '../types';
-import { Mail, Phone, MessageSquare, Video, Edit, ChevronDown, ChevronUp } from 'lucide-react';
-import { getImageFromLocalStorage } from '../lib/api';
+import { Mail, MessageSquare, Video, Phone, Edit2 } from 'lucide-react';
 
 interface MonochromeMemberBubbleProps {
   member: TeamMember;
-  onUpdate: (updatedMember: TeamMember) => void;
+  onUpdate: (member: TeamMember) => void;
   canEdit: boolean;
   color: string;
-  isDirector: boolean;
-  isLeader: boolean;
-  departmentName?: string;
-  onToggleDepartment: (departmentName: string) => void;
-  isExpanded: boolean;
+  isDirector?: boolean;
+  isLeader?: boolean;
+  showPhoto?: boolean;
   size?: 'small' | 'medium' | 'large';
-  isColorful?: boolean;
+  departmentName?: string;
+  onToggleDepartment?: (departmentName: string) => void;
 }
 
-export const MonochromeMemberBubble: React.FC<MonochromeMemberBubbleProps> = ({ 
-  member, 
-  onUpdate, 
-  canEdit, 
+// Função para obter imagem do localStorage
+const getImageFromLocalStorage = (memberId: string) => {
+  if (typeof window === 'undefined') return null;
+  try {
+    const storedImages = localStorage.getItem('memberImages');
+    if (storedImages) {
+      const images = JSON.parse(storedImages);
+      return images[memberId];
+    }
+  } catch (error) {
+    console.warn('Erro ao ler imagem do localStorage:', error);
+  }
+  return null;
+};
+
+export const MonochromeMemberBubble: React.FC<MonochromeMemberBubbleProps> = ({
+  member,
+  onUpdate,
+  canEdit,
   color,
-  isDirector,
-  isLeader,
-  departmentName,
-  onToggleDepartment,
-  isExpanded,
+  isDirector = false,
+  isLeader = false,
+  showPhoto = true,
   size = 'medium',
-  isColorful = false
+  departmentName,
+  onToggleDepartment
 }) => {
   const [isHovered, setIsHovered] = useState(false);
   const [isEditing, setIsEditing] = useState(false);
   const [colorfulTimer, setColorfulTimer] = useState<number | null>(null);
+  const [isColorful, setIsColorful] = useState(false);
+  
   const [formData, setFormData] = useState({
     name: member.name,
     role: member.role || '',
@@ -48,7 +62,7 @@ export const MonochromeMemberBubble: React.FC<MonochromeMemberBubbleProps> = ({
   const getBubbleSize = () => {
     switch (size) {
       case 'small':
-        return 'w-14 h-14';
+        return 'w-20 h-20';
       case 'large':
         return 'w-24 h-24';
       case 'medium':
@@ -72,6 +86,13 @@ export const MonochromeMemberBubble: React.FC<MonochromeMemberBubbleProps> = ({
   
   // Obter a imagem do localStorage se disponível
   const displayImageUrl = getImageFromLocalStorage(member.id) || member.imageUrl;
+  const shouldShowPhoto = showPhoto && !!displayImageUrl;
+  const initials = member.name
+    .split(' ')
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((part) => part[0]?.toUpperCase())
+    .join('');
   
   // Função para abrir o modal de edição
   const handleEdit = (e: React.MouseEvent) => {
@@ -86,7 +107,7 @@ export const MonochromeMemberBubble: React.FC<MonochromeMemberBubbleProps> = ({
   const handleToggleDepartment = (e: React.MouseEvent) => {
     e.stopPropagation();
     
-    if (departmentName && isLeader) {
+    if (departmentName && isLeader && onToggleDepartment) {
       onToggleDepartment(departmentName);
     }
   };
@@ -135,23 +156,29 @@ export const MonochromeMemberBubble: React.FC<MonochromeMemberBubbleProps> = ({
         className={`relative ${getBubbleSize()} rounded-full overflow-hidden group`}
         onMouseEnter={() => setIsHovered(true)}
         onMouseLeave={() => setIsHovered(false)}
-        onClick={isLeader && departmentName ? handleToggleDepartment : undefined}
+        onClick={isLeader && departmentName && onToggleDepartment ? handleToggleDepartment : undefined}
         style={{ 
           boxShadow: isDirector 
             ? `0 0 0 2px ${color}, 0 0 10px rgba(255,255,255,0.5)` 
             : '0 0 0 1px rgba(255,255,255,0.3), 0 0 5px rgba(0,0, 0,0.5)',
           transition: 'all 0.3s ease, filter 0.5s ease',
-          cursor: isLeader && departmentName ? 'pointer' : 'move',
-          filter: (isDirector || isColorful) ? 'none' : 'grayscale(100%)'
+          cursor: isLeader && departmentName && onToggleDepartment ? 'pointer' : 'move',
+          filter: 'none'
         }}
       >
-        {/* Imagem de fundo */}
+        {/* Imagem ou placeholder */}
         <div className="absolute inset-0 bg-gray-800">
-          <img 
-            src={displayImageUrl} 
-            alt={member.name}
-            className="w-full h-full object-cover"
-          />
+          {shouldShowPhoto ? (
+            <img 
+              src={displayImageUrl} 
+              alt={member.name}
+              className="w-full h-full object-cover"
+            />
+          ) : (
+            <div className="w-full h-full bg-gradient-to-br from-white/20 to-white/5 flex items-center justify-center text-white font-semibold text-xs uppercase">
+              {initials || member.name.charAt(0).toUpperCase()}
+            </div>
+          )}
         </div>
         
         {/* Overlay com informações */}
@@ -241,41 +268,15 @@ export const MonochromeMemberBubble: React.FC<MonochromeMemberBubbleProps> = ({
               height: size === 'small' ? '14px' : '18px'
             }}
           >
-            <Edit size={size === 'small' ? 8 : 10} />
+            <Edit2 size={size === 'small' ? 8 : 10} />
           </button>
-        )}
-        
-        {/* Indicador de expandir/colapsar para líderes de departamento */}
-        {isLeader && departmentName && (
-          <div 
-            className="absolute bottom-0 left-1/2 transform -translate-x-1/2 bg-white bg-opacity-20 rounded-full p-0.5 cursor-pointer"
-            onClick={handleToggleDepartment}
-            style={{ 
-              width: size === 'small' ? '14px' : '18px',
-              height: size === 'small' ? '14px' : '18px'
-            }}
-          >
-            {isExpanded ? (
-              <ChevronUp size={size === 'small' ? 10 : 14} className="text-white" />
-            ) : (
-              <ChevronDown size={size === 'small' ? 10 : 14} className="text-white" />
-            )}
-          </div>
-        )}
-        
-        {/* Indicador de colorização em andamento */}
-        {isLeader && isExpanded && !isColorful && departmentName && (
-          <div className="absolute top-0 left-0 w-full h-full flex items-center justify-center pointer-events-none">
-            <div className="w-full h-full absolute bg-black bg-opacity-30 rounded-full animate-pulse"></div>
-            <div className="text-white text-xs">3s</div>
-          </div>
         )}
       </div>
       
       {/* Modal de edição */}
       {isEditing && (
-        <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-[1000]" onClick={(e) => e.stopPropagation()}>
-          <div className="bg-white p-6 rounded-lg shadow-xl max-w-md w-full" onClick={(e) => e.stopPropagation()}>
+        <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50" onClick={() => setIsEditing(false)}>
+          <div className="bg-white rounded-lg p-6 max-w-md w-full mx-4" onClick={(e) => e.stopPropagation()}>
             <h3 className="text-lg font-bold mb-4">Editar Membro</h3>
             <form onSubmit={handleSave} className="space-y-4">
               <div>

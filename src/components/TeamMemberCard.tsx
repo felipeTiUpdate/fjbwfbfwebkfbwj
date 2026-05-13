@@ -2,8 +2,9 @@ import React, { useState, useEffect } from 'react';
 import { TeamMember } from '../types';
 import { Mail, Phone, MessageSquare, Users, Video, Package } from 'lucide-react';
 import { ImageUpload } from './ImageUpload';
+import { ProtectedImage } from './ProtectedImage';
 import { saveImageToLocalStorage, getImageFromLocalStorage } from '../lib/api';
-import { supabase } from '../lib/supabase';
+import { db, collection, query, where, getDocs } from '../lib/firebase';
 import { InventoryModal } from './InventoryModal';
 
 interface TeamMemberCardProps {
@@ -29,17 +30,24 @@ export const TeamMemberCard: React.FC<TeamMemberCardProps> = ({ member, onUpdate
 
   useEffect(() => {
     const checkInventoryItems = async () => {
-      const { count } = await supabase
-        .from('inventory_items')
-        .select('*', { count: 'exact', head: true })
-        .eq('assigned_to', member.id);
-      
-      setHasInventoryItems(count ? count > 0 : false);
+      if (!member.id) {
+        console.warn('[TeamMemberCard] member.id is undefined, skipping inventory check');
+        return;
+      }
+      try {
+        const inventoryRef = collection(db, 'inventory_items');
+        const q = query(inventoryRef, where('assigned_to', '==', member.id));
+        const snapshot = await getDocs(q);
+        setHasInventoryItems(!snapshot.empty);
+      } catch (error) {
+        console.error('Error checking inventory:', error);
+        setHasInventoryItems(false);
+      }
     };
 
     checkInventoryItems();
   }, [member.id]);
-  
+
   useEffect(() => {
     const savedImage = getImageFromLocalStorage(member.id);
     if (savedImage) {
@@ -124,17 +132,28 @@ export const TeamMemberCard: React.FC<TeamMemberCardProps> = ({ member, onUpdate
   };
 
   const displayImageUrl = getImageFromLocalStorage(member.id) || member.imageUrl;
+  
+  // Verificar se é uma foto da API Complementa (requer autenticação)
+  const isComplementaPhoto = displayImageUrl?.includes('85.31.63.53:3001/api/external/photos');
 
   return (
     <div className="relative group">
       <div className="flex flex-col items-center">
         <div className="relative">
-          <div className="w-16 h-16 rounded-full border-[4px] border-orange-400 overflow-hidden">
-            <img
-              src={displayImageUrl}
-              alt={member.name}
-              className="w-full h-full object-cover"
-            />
+          <div className="w-16 h-16 avatar-ring">
+            {isComplementaPhoto ? (
+              <ProtectedImage
+                src={displayImageUrl}
+                alt={member.name}
+                className="w-full h-full object-cover"
+              />
+            ) : (
+              <img
+                src={displayImageUrl || '/default-avatar.png'}
+                alt={member.name}
+                className="w-full h-full object-cover"
+              />
+            )}
           </div>
           {canEdit && (
             <button
@@ -190,8 +209,8 @@ export const TeamMemberCard: React.FC<TeamMemberCardProps> = ({ member, onUpdate
       </div>
 
       {isEditing && (
-        <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50">
-          <div className="bg-white p-6 rounded-lg shadow-xl max-w-md w-full">
+        <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50 p-4">
+          <div className="bg-white p-6 rounded-lg shadow-xl max-w-md w-full max-h-[90vh] overflow-y-auto">
             <h3 className="text-lg font-bold mb-4">Editar Membro</h3>
             <form onSubmit={handleSave} className="space-y-4">
               <div>

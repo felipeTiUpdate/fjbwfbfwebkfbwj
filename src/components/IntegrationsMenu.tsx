@@ -3,15 +3,15 @@ import { Settings } from 'lucide-react';
 import { IntegrationsPage } from './IntegrationsPage';
 
 interface IntegrationsMenuProps {
-  onSyncSolides: (token: string) => void;
-  onSyncAuvo: (apiKey: string, apiToken: string) => void;
+  onSyncConvenia: () => void;
   isSyncing: boolean;
+  userId?: string;
 }
 
 export const IntegrationsMenu: React.FC<IntegrationsMenuProps> = ({
-  onSyncSolides,
-  onSyncAuvo,
-  isSyncing
+  onSyncConvenia,
+  isSyncing,
+  userId
 }) => {
   const [showIntegrations, setShowIntegrations] = useState(false);
 
@@ -31,9 +31,9 @@ export const IntegrationsMenu: React.FC<IntegrationsMenuProps> = ({
       {showIntegrations && (
         <IntegrationsPage
           onClose={() => setShowIntegrations(false)}
-          onSyncSolides={onSyncSolides}
-          onSyncAuvo={onSyncAuvo}
+          onSyncConvenia={onSyncConvenia}
           isSyncing={isSyncing}
+          userId={userId}
         />
       )}
     </>

@@ -1,23 +1,20 @@
 import React from 'react';
 import { X } from 'lucide-react';
-import { SolidesConfig } from './SolidesConfig';
-import { AuvoConfig } from './AuvoConfig';
+import { ConveniaConfig } from './ConveniaConfig';
 
 interface IntegrationsPageProps {
   onClose: () => void;
-  onSyncSolides: (token: string) => void;
-  onSyncAuvo: (apiKey: string, apiToken: string) => void;
+  onSyncConvenia: () => void;
   isSyncing: boolean;
+  userId?: string;
 }
 
 export const IntegrationsPage: React.FC<IntegrationsPageProps> = ({
   onClose,
-  onSyncSolides,
-  onSyncAuvo,
-  isSyncing
+  onSyncConvenia,
+  isSyncing,
+  userId
 }) => {
-  const [activeTab, setActiveTab] = React.useState<'solides' | 'auvo'>('solides');
-
   return (
     <div className="fixed inset-0 bg-black bg-opacity-75 flex items-center justify-center z-50">
       <div className="bg-white rounded-lg shadow-xl w-full max-w-4xl max-h-[90vh] overflow-hidden flex flex-col">
@@ -29,38 +26,15 @@ export const IntegrationsPage: React.FC<IntegrationsPageProps> = ({
         </div>
 
         <div className="flex border-b">
-          <button
-            className={`px-8 py-3 ${activeTab === 'solides' ? 'text-purple-500 border-b-2 border-purple-500' : 'text-gray-500'}`}
-            onClick={() => setActiveTab('solides')}
-          >
-            Solides
-          </button>
-          <button
-            className={`px-8 py-3 ${activeTab === 'auvo' ? 'text-purple-500 border-b-2 border-purple-500' : 'text-gray-500'}`}
-            onClick={() => setActiveTab('auvo')}
-          >
-            AUVO
+          <button className="px-8 py-3 text-purple-500 border-b-2 border-purple-500">
+            Convenia
           </button>
         </div>
 
         <div className="p-6 flex-1 overflow-auto">
-          {activeTab === 'solides' ? (
-            <div className="max-w-md mx-auto">
-              <SolidesConfig
-                onClose={onClose}
-                onSave={onSyncSolides}
-                embedded
-              />
-            </div>
-          ) : (
-            <div className="max-w-md mx-auto">
-              <AuvoConfig
-                onClose={onClose}
-                onSave={onSyncAuvo}
-                embedded
-              />
-            </div>
-          )}
+          <div className="max-w-2xl mx-auto">
+            <ConveniaConfig onSync={onSyncConvenia} userId={userId} />
+          </div>
         </div>
       </div>
     </div>

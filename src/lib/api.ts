@@ -1,9 +1,24 @@
-import { supabase, retryOperation } from './supabase';
+import { 
+  db, 
+  collection, 
+  doc, 
+  getDocs, 
+  getDoc, 
+  setDoc, 
+  updateDoc, 
+  deleteDoc, 
+  query, 
+  orderBy, 
+  where,
+  writeBatch,
+  retryOperation 
+} from './firebase';
 import { TeamMember, Department, TeamData } from '../types';
 
 // Types for database records
 interface DirectorRecord {
   id: string;
+  user_id: string;
   name: string;
   role: string | null;
   image_url: string | null;
@@ -17,6 +32,7 @@ interface DirectorRecord {
 
 interface DepartmentRecord {
   id: string;
+  user_id: string;
   name: string;
   whatsapp_group: string | null;
   display_order: number | null;
@@ -24,6 +40,7 @@ interface DepartmentRecord {
 
 interface TeamMemberRecord {
   id: string;
+  user_id: string;
   name: string;
   role: string | null;
   image_url: string | null;
@@ -34,6 +51,10 @@ interface TeamMemberRecord {
   phone: string | null;
   whatsapp_group: string | null;
   display_order: number | null;
+  level: string | null;
+  employment_type: string | null;
+  source: string | null;
+  external_id: string | null;
 }
 
 // Convert database record to app model
@@ -43,6 +64,9 @@ const convertDirectorToTeamMember = (director: DirectorRecord): TeamMember => ({
   role: director.role || '',
   imageUrl: director.image_url || '',
   department: 'Diretoria',
+  level: 'Estratégico',
+  employmentType: 'CLT',
+  source: 'manual',
   contacts: {
     email: director.email || '',
     whatsapp: director.whatsapp || '',
@@ -58,7 +82,10 @@ const convertTeamMemberRecord = (member: TeamMemberRecord): TeamMember => ({
   name: member.name,
   role: member.role || '',
   imageUrl: member.image_url || '',
-  department: '', // Will be filled in later
+  department: '',
+  level: (member.level as 'Operacional' | 'Tático' | 'Estratégico') || undefined,
+  employmentType: member.employment_type || undefined,
+  source: member.source || undefined,
   contacts: {
     email: member.email || '',
     whatsapp: member.whatsapp || '',
@@ -66,75 +93,60 @@ const convertTeamMemberRecord = (member: TeamMemberRecord): TeamMember => ({
     phone: member.phone || '',
     whatsappGroup: member.whatsapp_group || ''
   },
-  displayOrder: member.display_order || 0
+  displayOrder: member.display_order || 0,
+  externalId: member.external_id || undefined
 });
 
 // Add new department
-export const addDepartment = async (department: Department): Promise<string | null> => {
+export const addDepartment = async (department: Department, userId?: string): Promise<string | null> => {
   try {
-    // Get current max display_order
-    const { data: maxOrderData, error: maxOrderError } = await supabase
-      .from('departments')
-      .select('display_order')
-      .order('display_order', { ascending: false })
-      .limit(1)
-      .single();
-
-    if (maxOrderError && maxOrderError.code !== 'PGRST116') {
-      console.error('Error getting max order:', maxOrderError);
-      return null;
-    }
-
-    // Get Financeiro department's display_order
-    const { data: financeiroData, error: financeiroError } = await supabase
-      .from('departments')
-      .select('display_order')
-      .eq('name', 'Financeiro')
-      .single();
-
-    if (financeiroError && financeiroError.code !== 'PGRST116') {
-      console.error('Error getting Financeiro department:', financeiroError);
-      return null;
-    }
+    // Get all departments to find max order
+    const depsRef = collection(db, 'departments');
+    const depsQuery = userId 
+      ? query(depsRef, where('user_id', '==', userId), orderBy('display_order', 'desc'))
+      : query(depsRef, orderBy('display_order', 'desc'));
+    const depsSnapshot = await getDocs(depsQuery);
+    
+    let maxOrder = 0;
+    let financeiroOrder = -1;
+    
+    depsSnapshot.forEach((doc) => {
+      const data = doc.data();
+      if (data.display_order > maxOrder) maxOrder = data.display_order;
+      if (data.name === 'Financeiro') financeiroOrder = data.display_order;
+    });
 
     let newDisplayOrder: number;
-
-    if (financeiroData) {
-      // If Financeiro exists, place new department right after it
-      newDisplayOrder = financeiroData.display_order + 1;
-
-      // Shift all departments after Financeiro
-      const { error: updateError } = await supabase
-        .from('departments')
-        .update({ display_order: supabase.raw('display_order + 1') })
-        .gt('display_order', financeiroData.display_order);
-
-      if (updateError) {
-        console.error('Error shifting departments:', updateError);
-        return null;
-      }
+    
+    if (financeiroOrder >= 0) {
+      newDisplayOrder = financeiroOrder + 1;
+      
+      // Shift departments after Financeiro
+      const batch = writeBatch(db);
+      depsSnapshot.forEach((docSnap) => {
+        const data = docSnap.data();
+        if (data.display_order > financeiroOrder) {
+          batch.update(docSnap.ref, { display_order: data.display_order + 1 });
+        }
+      });
+      await batch.commit();
     } else {
-      // If Financeiro doesn't exist, add to the end
-      newDisplayOrder = maxOrderData ? (maxOrderData.display_order || 0) + 1 : 0;
+      newDisplayOrder = maxOrder + 1;
     }
 
-    // Insert the department with the calculated display_order
-    const { data, error } = await supabase
-      .from('departments')
-      .insert({
-        name: department.name,
-        whatsapp_group: department.whatsappGroup || null,
-        display_order: newDisplayOrder
-      })
-      .select()
-      .single();
+    // Generate new ID
+    const newId = crypto.randomUUID();
+    const newDeptRef = doc(db, 'departments', newId);
+    
+    await setDoc(newDeptRef, {
+      id: newId,
+      user_id: userId || 'anonymous',
+      name: department.name,
+      whatsapp_group: department.whatsappGroup || null,
+      display_order: newDisplayOrder
+    });
 
-    if (error) {
-      console.error('Error adding department:', error);
-      return null;
-    }
-
-    return data.id;
+    return newId;
   } catch (error) {
     console.error('Error in addDepartment:', error);
     return null;
@@ -142,63 +154,58 @@ export const addDepartment = async (department: Department): Promise<string | nu
 };
 
 // Add new team member
-export const addTeamMember = async (member: TeamMember): Promise<boolean> => {
+export const addTeamMember = async (member: TeamMember, userId?: string): Promise<boolean> => {
   try {
-    // If it's a director
     if (member.department === 'Diretoria') {
-      const { error } = await supabase
-        .from('directors')
-        .insert({
-          id: member.id,
-          name: member.name,
-          role: member.role || null,
-          image_url: member.imageUrl || null,
-          email: member.contacts?.email || null,
-          whatsapp: member.contacts?.whatsapp || null,
-          teams: member.contacts?.teams || null,
-          phone: member.contacts?.phone || null,
-          whatsapp_group: member.contacts?.whatsappGroup || null
-        });
-
-      if (error) {
-        console.error('Error adding director:', error);
-        return false;
-      }
+      const directorRef = doc(db, 'directors', member.id);
+      await setDoc(directorRef, {
+        id: member.id,
+        user_id: userId || 'anonymous',
+        name: member.name,
+        role: member.role || null,
+        image_url: member.imageUrl || null,
+        email: member.contacts?.email || null,
+        whatsapp: member.contacts?.whatsapp || null,
+        teams: member.contacts?.teams || null,
+        phone: member.contacts?.phone || null,
+        whatsapp_group: member.contacts?.whatsappGroup || null,
+        display_order: member.displayOrder || 0
+      });
     } else {
-      // Get department ID first
-      const { data: departmentData, error: deptError } = await supabase
-        .from('departments')
-        .select('id')
-        .eq('name', member.department)
-        .single();
-
-      if (deptError || !departmentData) {
-        console.error('Error getting department:', deptError);
+      // Find department ID by name (filtered by user_id if provided)
+      const depsRef = collection(db, 'departments');
+      const depsQuery = userId
+        ? query(depsRef, where('name', '==', member.department), where('user_id', '==', userId))
+        : query(depsRef, where('name', '==', member.department));
+      const depsSnapshot = await getDocs(depsQuery);
+      
+      if (depsSnapshot.empty) {
+        console.error('Department not found:', member.department);
         return false;
       }
-
-      // Add the member
-      const { error } = await supabase
-        .from('team_members')
-        .insert({
-          id: member.id,
-          name: member.name,
-          role: member.role || null,
-          image_url: member.imageUrl || null,
-          department_id: departmentData.id,
-          email: member.contacts?.email || null,
-          whatsapp: member.contacts?.whatsapp || null,
-          teams: member.contacts?.teams || null,
-          phone: member.contacts?.phone || null,
-          whatsapp_group: member.contacts?.whatsappGroup || null
-        });
-
-      if (error) {
-        console.error('Error adding team member:', error);
-        return false;
-      }
+      
+      const departmentId = depsSnapshot.docs[0].id;
+      
+      const memberRef = doc(db, 'team_members', member.id);
+      await setDoc(memberRef, {
+        id: member.id,
+        user_id: userId || 'anonymous',
+        name: member.name,
+        role: member.role || null,
+        image_url: member.imageUrl || null,
+        department_id: departmentId,
+        email: member.contacts?.email || null,
+        whatsapp: member.contacts?.whatsapp || null,
+        teams: member.contacts?.teams || null,
+        phone: member.contacts?.phone || null,
+        whatsapp_group: member.contacts?.whatsappGroup || null,
+        level: member.level || null,
+        employment_type: member.employmentType || null,
+        source: member.source || 'manual',
+        external_id: member.externalId || null,
+        display_order: member.displayOrder || 0
+      });
     }
-
     return true;
   } catch (error) {
     console.error('Error in addTeamMember:', error);
@@ -206,71 +213,136 @@ export const addTeamMember = async (member: TeamMember): Promise<boolean> => {
   }
 };
 
-// Fetch all team data with retry mechanism
-export const fetchTeamData = async (): Promise<TeamData | null> => {
+// Fetch all team data for a specific user (includes data without user_id for backward compatibility)
+export const fetchTeamData = async (userId: string): Promise<TeamData | null> => {
   return retryOperation(async () => {
     try {
-      const timeoutPromise = new Promise<null>((resolve) => {
-        setTimeout(() => resolve(null), 8000);
-      });
-
-      const fetchPromise = (async () => {
-        // Fetch directors
-        const { data: directorsData, error: directorsError } = await supabase
-          .from('directors')
-          .select('*')
-          .order('display_order', { ascending: true });
-        
-        if (directorsError) throw directorsError;
-        
-        if (!directorsData || directorsData.length === 0) {
-          console.log('No directors found in database');
-          return null;
+      console.log(`[FetchTeamData] Buscando dados do Firestore para usuário ${userId} (incluindo dados antigos sem user_id)...`);
+      
+      // Fetch all directors (for backward compatibility: with user_id or without)
+      const directorsRef = collection(db, 'directors');
+      const directorsSnapshot = await getDocs(directorsRef);
+      
+      const directors: TeamMember[] = [];
+      directorsSnapshot.forEach((doc) => {
+        const data = doc.data() as DirectorRecord;
+        // Incluir se pertence ao usuário ou se não tem user_id (dados antigos)
+        if (!data.user_id || data.user_id === userId) {
+          if (!data.id) data.id = doc.id;
+          directors.push(convertDirectorToTeamMember(data));
         }
+      });
+      
+      console.log(`[FetchTeamData] Diretores encontrados: ${directors.length} (de ${directorsSnapshot.size} total)`);
+      
+      // Fetch all departments (for backward compatibility)
+      const depsRef = collection(db, 'departments');
+      const depsSnapshot = await getDocs(depsRef);
+      
+      // Fetch all team members (for backward compatibility)
+      const membersRef = collection(db, 'team_members');
+      const membersSnapshot = await getDocs(membersRef);
+      
+      console.log(`[FetchTeamData] Departamentos: ${depsSnapshot.size}, Membros: ${membersSnapshot.size} (total no banco)`);
+      
+      // Create department map (filtered by user_id or without user_id for backward compatibility)
+      const departmentMap = new Map<string, DepartmentRecord>();
+      const deptIdList: string[] = [];
+      depsSnapshot.forEach((doc) => {
+        const data = doc.data() as DepartmentRecord;
+        // Incluir se pertence ao usuário ou se não tem user_id (dados antigos)
+        if (!data.user_id || data.user_id === userId) {
+          departmentMap.set(doc.id, { ...data, id: doc.id });
+          deptIdList.push(doc.id);
+        }
+      });
+      console.log(`[FetchTeamData] IDs dos departamentos (filtrados): ${deptIdList.join(', ')}`);
+      
+      // Group members by department
+      const departments: Department[] = [];
+      let totalMembers = 0;
+      
+      // Mostrar alguns membros para debug
+      let memberCount = 0;
+      membersSnapshot.forEach((memberDoc) => {
+        if (memberCount < 3) {
+          const m = memberDoc.data() as TeamMemberRecord;
+          console.log(`[FetchTeamData] Exemplo membro: ${m.name}, dept_id: ${m.department_id}, tipo: ${typeof m.department_id}`);
+          memberCount++;
+        }
+      });
+      
+      departmentMap.forEach((dept, deptId) => {
+        const isGeral = dept.name.toLowerCase() === 'geral';
+        const deptMembers: TeamMember[] = [];
         
-        // Fetch departments with order
-        const { data: departmentsData, error: departmentsError } = await supabase
-          .from('departments')
-          .select('*')
-          .order('display_order', { ascending: true });
-        
-        if (departmentsError) throw departmentsError;
-        
-        // Fetch team members
-        const { data: teamMembersData, error: teamMembersError } = await supabase
-          .from('team_members')
-          .select('*')
-          .order('display_order', { ascending: true });
-        
-        if (teamMembersError) throw teamMembersError;
-        
-        // Convert directors
-        const directors = directorsData.map(convertDirectorToTeamMember);
-        
-        // Group team members by department
-        const departments: Department[] = departmentsData.map((dept: DepartmentRecord) => {
-          const deptMembers = teamMembersData
-            .filter((member: TeamMemberRecord) => member.department_id === dept.id)
-            .map((member: TeamMemberRecord) => {
-              const convertedMember = convertTeamMemberRecord(member);
-              convertedMember.department = dept.name;
-              return convertedMember;
-            });
+        membersSnapshot.forEach((memberDoc) => {
+          const memberData = memberDoc.data() as TeamMemberRecord;
+          // Incluir se pertence ao usuário ou se não tem user_id (dados antigos)
+          if (memberData.user_id && memberData.user_id !== userId) {
+            return; // Skip membros de outros usuários
+          }
+          // Incluir o ID do documento Firestore se não estiver nos dados
+          if (!memberData.id) {
+            memberData.id = memberDoc.id;
+          }
+          // Converter para string para garantir comparação correta
+          const memberDeptId = String(memberData.department_id || '');
+          const currentDeptId = String(deptId);
           
-          return {
+          if (memberDeptId === currentDeptId) {
+            const convertedMember = convertTeamMemberRecord(memberData);
+            convertedMember.department = dept.name;
+            
+            if (isGeral) {
+              convertedMember.department = 'Diretoria';
+              directors.push(convertedMember);
+            } else {
+              deptMembers.push(convertedMember);
+            }
+          }
+        });
+        
+        totalMembers += deptMembers.length;
+        
+        if (!isGeral) {
+          departments.push({
             name: dept.name,
             whatsappGroup: dept.whatsapp_group || '',
             members: deptMembers,
             displayOrder: dept.display_order || 0
-          };
-        });
-        
-        return { directors, departments };
-      })();
-
-      return Promise.race([fetchPromise, timeoutPromise]);
+          });
+        }
+      });
+      
+      // Log members that weren't assigned to any department
+      let unassignedCount = 0;
+      membersSnapshot.forEach((memberDoc) => {
+        const memberData = memberDoc.data() as TeamMemberRecord;
+        const memberDeptId = String(memberData.department_id || '');
+        const hasDept = Array.from(departmentMap.keys()).some(deptId => String(deptId) === memberDeptId);
+        if (!hasDept) {
+          unassignedCount++;
+          console.log(`[FetchTeamData] Membro sem departamento: ${memberData.name} (dept_id: ${memberData.department_id})`);
+        }
+      });
+      
+      console.log(`[FetchTeamData] Resumo: ${directors.length} diretores, ${departments.length} departamentos, ${totalMembers} membros atribuídos, ${unassignedCount} não atribuídos`);
+      
+      // Se não há dados, retornar null para usar dados iniciais
+      if (directors.length === 0 && departments.length === 0) {
+        console.log('[FetchTeamData] AVISO: Nenhum dado encontrado no Firestore');
+        return null;
+      }
+      
+      // Log departamentos e seus membros
+      departments.forEach(dept => {
+        console.log(`[FetchTeamData] Dept: "${dept.name}" - ${dept.members.length} membros`);
+      });
+      
+      return { directors, departments };
     } catch (error) {
-      console.error('Error fetching team data:', error);
+      console.error('[FetchTeamData] Error fetching team data:', error);
       throw error;
     }
   });
@@ -281,155 +353,74 @@ export const initializeDatabase = async (initialData: TeamData): Promise<boolean
   try {
     console.log('Iniciando inicialização do banco de dados...');
     
-    // Adicionar um timeout para evitar que a operação fique presa
-    const timeoutPromise = new Promise<boolean>((resolve) => {
-      setTimeout(() => {
-        console.warn('Timeout ao inicializar banco de dados');
-        resolve(false);
-      }, 10000); // 10 segundos de timeout
+    // Check if data already exists
+    const directorsRef = collection(db, 'directors');
+    const directorsSnapshot = await getDocs(directorsRef);
+    
+    if (!directorsSnapshot.empty) {
+      console.log('Banco de dados já inicializado');
+      return true;
+    }
+    
+    const batch = writeBatch(db);
+    
+    // Insert directors
+    initialData.directors.forEach((director, index) => {
+      const directorRef = doc(db, 'directors', director.id);
+      batch.set(directorRef, {
+        id: director.id,
+        name: director.name,
+        role: director.role || null,
+        image_url: director.imageUrl || null,
+        email: director.contacts?.email || null,
+        whatsapp: director.contacts?.whatsapp || null,
+        teams: director.contacts?.teams || null,
+        phone: director.contacts?.phone || null,
+        whatsapp_group: director.contacts?.whatsappGroup || null,
+        display_order: index
+      });
     });
-
-    // Criar uma promise para a operação de inicialização
-    const initPromise = (async () => {
-      try {
-        // Check if data already exists
-        const { count: directorCount, error: countError } = await supabase
-          .from('directors')
-          .select('*', { count: 'exact', head: true });
-        
-        if (countError) {
-          console.error('Erro ao verificar se os dados existem:', countError);
-          return false;
-        }
-        
-        // If data already exists, don't initialize
-        if (directorCount && directorCount > 0) {
-          console.log('Banco de dados já inicializado');
-          return true;
-        }
-        
-        console.log('Inserindo departamentos...');
-        
-        // Find Financeiro index for ordering
-        const financeiroIndex = initialData.departments.findIndex(d => d.name === 'Financeiro');
-        
-        // Insert departments with correct order
-        const departmentInserts = initialData.departments.map(async (dept, index) => {
-          // Calculate display_order to ensure Financeiro and subsequent departments are ordered correctly
-          let displayOrder = index;
-          if (dept.name === 'Financeiro') {
-            displayOrder = financeiroIndex;
-          } else if (index > financeiroIndex) {
-            displayOrder = index + 1;
-          }
-
-          const { data, error } = await supabase
-            .from('departments')
-            .insert({
-              name: dept.name,
-              whatsapp_group: dept.whatsappGroup || null,
-              display_order: displayOrder
-            })
-            .select();
-          
-          if (error) {
-            console.error(`Erro ao inserir departamento ${dept.name}:`, error);
-            return null;
-          }
-          
-          return { dept, dbRecord: data[0] };
+    
+    // Insert departments and members
+    const departmentIds = new Map<string, string>();
+    
+    initialData.departments.forEach((dept, index) => {
+      const deptId = crypto.randomUUID();
+      departmentIds.set(dept.name, deptId);
+      
+      const deptRef = doc(db, 'departments', deptId);
+      batch.set(deptRef, {
+        id: deptId,
+        name: dept.name,
+        whatsapp_group: dept.whatsappGroup || null,
+        display_order: index
+      });
+      
+      dept.members.forEach((member, memberIndex) => {
+        const memberRef = doc(db, 'team_members', member.id);
+        batch.set(memberRef, {
+          id: member.id,
+          name: member.name,
+          role: member.role || null,
+          image_url: member.imageUrl || null,
+          department_id: deptId,
+          email: member.contacts?.email || null,
+          whatsapp: member.contacts?.whatsapp || null,
+          teams: member.contacts?.teams || null,
+          phone: member.contacts?.phone || null,
+          whatsapp_group: member.contacts?.whatsappGroup || null,
+          level: member.level || null,
+          employment_type: member.employmentType || null,
+          source: member.source || 'manual',
+          external_id: member.externalId || null,
+          display_order: memberIndex
         });
-        
-        const departmentResults = await Promise.all(departmentInserts);
-        const departmentMap = new Map();
-        
-        departmentResults.forEach(result => {
-          if (result) {
-            departmentMap.set(result.dept.name, result.dbRecord.id);
-          }
-        });
-        
-        console.log('Inserindo diretores...');
-        
-        // Insert directors
-        const directorInserts = initialData.directors.map(async (director, index) => {
-          const { error } = await supabase
-            .from('directors')
-            .insert({
-              id: director.id,
-              name: director.name,
-              role: director.role || null,
-              image_url: director.imageUrl || null,
-              email: director.contacts?.email || null,
-              whatsapp: director.contacts?.whatsapp || null,
-              teams: director.contacts?.teams || null,
-              phone: director.contacts?.phone || null,
-              whatsapp_group: director.contacts?.whatsappGroup || null,
-              display_order: index
-            });
-          
-          if (error) {
-            console.error(`Erro ao inserir diretor ${director.name}:`, error);
-            return false;
-          }
-          
-          return true;
-        });
-        
-        console.log('Inserindo membros da equipe...');
-        
-        // Insert team members
-        const memberInserts = initialData.departments.flatMap((dept, deptIndex) => 
-          dept.members.map(async (member, memberIndex) => {
-            const departmentId = departmentMap.get(dept.name);
-            
-            if (!departmentId) {
-              console.error(`ID do departamento não encontrado para ${dept.name}`);
-              return false;
-            }
-            
-            const { error } = await supabase
-              .from('team_members')
-              .insert({
-                id: member.id,
-                name: member.name,
-                role: member.role || null,
-                image_url: member.imageUrl || null,
-                department_id: departmentId,
-                email: member.contacts?.email || null,
-                whatsapp: member.contacts?.whatsapp || null,
-                teams: member.contacts?.teams || null,
-                phone: member.contacts?.phone || null,
-                whatsapp_group: member.contacts?.whatsappGroup || null,
-                display_order: memberIndex
-              });
-            
-            if (error) {
-              console.error(`Erro ao inserir membro da equipe ${member.name}:`, error);
-              return false;
-            }
-            
-            return true;
-          })
-        );
-        
-        // Wait for all inserts to complete
-        const results = await Promise.all([...directorInserts, ...memberInserts]);
-        
-        // Check if any insert failed
-        const allSuccessful = results.every(result => result !== false);
-        
-        console.log('Inicialização do banco de dados concluída:', allSuccessful ? 'sucesso' : 'com erros');
-        
-        return allSuccessful;
-      } catch (error) {
-        console.error('Erro ao inicializar banco de dados:', error);
-        return false;
-      }
-    })();
-
-    // Usar Promise.race para implementar o timeout
-    return await Promise.race([initPromise, timeoutPromise]);
+      });
+    });
+    
+    await batch.commit();
+    console.log('Inicialização do banco de dados concluída com sucesso');
+    return true;
   } catch (error) {
     console.error('Erro ao inicializar banco de dados:', error);
     return false;
@@ -437,66 +428,60 @@ export const initializeDatabase = async (initialData: TeamData): Promise<boolean
 };
 
 // Update a team member
-export const updateTeamMember = async (member: TeamMember): Promise<boolean> => {
+export const updateTeamMember = async (member: TeamMember, userId: string): Promise<boolean> => {
   try {
-    // Check if it's a director
     if (member.department === 'Diretoria') {
-      const { error } = await supabase
-        .from('directors')
-        .update({
-          name: member.name,
-          role: member.role || null,
-          image_url: member.imageUrl || null,
-          email: member.contacts?.email || null,
-          whatsapp: member.contacts?.whatsapp || null,
-          teams: member.contacts?.teams || null,
-          phone: member.contacts?.phone || null,
-          whatsapp_group: member.contacts?.whatsappGroup || null,
-          display_order: member.displayOrder || 0
-        })
-        .eq('id', member.id);
-      
-      if (error) {
-        console.error(`Erro ao atualizar diretor ${member.name}:`, error);
+      // Verify the director belongs to this user
+      const directorRef = doc(db, 'directors', member.id);
+      const directorSnap = await getDoc(directorRef);
+      if (!directorSnap.exists() || directorSnap.data().user_id !== userId) {
+        console.error('Director not found or not owned by user');
         return false;
       }
+      await updateDoc(directorRef, {
+        name: member.name,
+        role: member.role || null,
+        image_url: member.imageUrl || null,
+        email: member.contacts?.email || null,
+        whatsapp: member.contacts?.whatsapp || null,
+        teams: member.contacts?.teams || null,
+        phone: member.contacts?.phone || null,
+        whatsapp_group: member.contacts?.whatsappGroup || null,
+        display_order: member.displayOrder || 0
+      });
     } else {
-      // It's a regular team member
-      // First, get the department ID
-      const { data: departmentData, error: deptError } = await supabase
-        .from('departments')
-        .select('id')
-        .eq('name', member.department)
-        .single();
+      // Find department ID (filtered by user_id)
+      const depsRef = collection(db, 'departments');
+      const depsSnapshot = await getDocs(query(depsRef, 
+        where('name', '==', member.department),
+        where('user_id', '==', userId)
+      ));
       
-      if (deptError || !departmentData) {
-        console.error(`Erro ao buscar departamento ${member.department}:`, deptError);
+      if (depsSnapshot.empty) {
+        console.error('Department not found:', member.department);
         return false;
       }
       
-      // Then update the team member
-      const { error } = await supabase
-        .from('team_members')
-        .update({
-          name: member.name,
-          role: member.role || null,
-          image_url: member.imageUrl || null,
-          department_id: departmentData.id,
-          email: member.contacts?.email || null,
-          whatsapp: member.contacts?.whatsapp || null,
-          teams: member.contacts?.teams || null,
-          phone: member.contacts?.phone || null,
-          whatsapp_group: member.contacts?.whatsappGroup || null,
-          display_order: member.displayOrder || 0
-        })
-        .eq('id', member.id);
+      const departmentId = depsSnapshot.docs[0].id;
       
-      if (error) {
-        console.error(`Erro ao atualizar membro da equipe ${member.name}:`, error);
-        return false;
-      }
+      const memberRef = doc(db, 'team_members', member.id);
+      await updateDoc(memberRef, {
+        name: member.name,
+        role: member.role || null,
+        image_url: member.imageUrl || null,
+        department_id: departmentId,
+        email: member.contacts?.email || null,
+        whatsapp: member.contacts?.whatsapp || null,
+        teams: member.contacts?.teams || null,
+        phone: member.contacts?.phone || null,
+        whatsapp_group: member.contacts?.whatsappGroup || null,
+        level: member.level || null,
+        employment_type: member.employmentType || null,
+        source: member.source || 'manual',
+        external_id: member.externalId || null,
+        display_order: member.displayOrder || 0
+      });
     }
-    
     return true;
   } catch (error) {
     console.error('Erro ao atualizar membro da equipe:', error);
@@ -505,30 +490,21 @@ export const updateTeamMember = async (member: TeamMember): Promise<boolean> => 
 };
 
 // Update department name
-export const updateDepartmentName = async (oldName: string, newName: string): Promise<boolean> => {
+export const updateDepartmentName = async (oldName: string, newName: string, userId?: string): Promise<boolean> => {
   try {
-    // First get the department ID and display_order
-    const { data: departmentData, error: fetchError } = await supabase
-      .from('departments')
-      .select('id, display_order')
-      .eq('name', oldName)
-      .single();
+    const depsRef = collection(db, 'departments');
+    const depsQuery = userId
+      ? query(depsRef, where('name', '==', oldName), where('user_id', '==', userId))
+      : query(depsRef, where('name', '==', oldName));
+    const depsSnapshot = await getDocs(depsQuery);
     
-    if (fetchError || !departmentData) {
-      console.error(`Erro ao buscar departamento ${oldName}:`, fetchError);
+    if (depsSnapshot.empty) {
+      console.error('Department not found:', oldName);
       return false;
     }
     
-    // Update the department name while maintaining its display_order
-    const { error: updateError } = await supabase
-      .from('departments')
-      .update({ name: newName })
-      .eq('id', departmentData.id);
-    
-    if (updateError) {
-      console.error(`Erro ao atualizar nome do departamento ${oldName}:`, updateError);
-      return false;
-    }
+    const deptDoc = depsSnapshot.docs[0];
+    await updateDoc(deptDoc.ref, { name: newName });
     
     return true;
   } catch (error) {
@@ -538,17 +514,21 @@ export const updateDepartmentName = async (oldName: string, newName: string): Pr
 };
 
 // Update department WhatsApp group
-export const updateDepartmentWhatsApp = async (departmentName: string, whatsappLink: string): Promise<boolean> => {
+export const updateDepartmentWhatsApp = async (departmentName: string, whatsappLink: string, userId?: string): Promise<boolean> => {
   try {
-    const { error } = await supabase
-      .from('departments')
-      .update({ whatsapp_group: whatsappLink })
-      .eq('name', departmentName);
+    const depsRef = collection(db, 'departments');
+    const depsQuery = userId
+      ? query(depsRef, where('name', '==', departmentName), where('user_id', '==', userId))
+      : query(depsRef, where('name', '==', departmentName));
+    const depsSnapshot = await getDocs(depsQuery);
     
-    if (error) {
-      console.error(`Erro ao atualizar departamento ${departmentName}:`, error);
+    if (depsSnapshot.empty) {
+      console.error('Department not found:', departmentName);
       return false;
     }
+    
+    const deptDoc = depsSnapshot.docs[0];
+    await updateDoc(deptDoc.ref, { whatsapp_group: whatsappLink });
     
     return true;
   } catch (error) {
@@ -579,61 +559,28 @@ export const getImageFromLocalStorage = (id: string): string | null => {
 // Update members order
 export const updateMembersOrder = async (departmentName: string, members: TeamMember[]): Promise<boolean> => {
   try {
-    // Get department ID
-    const { data: departmentData, error: deptError } = await supabase
-      .from('departments')
-      .select('id')
-      .eq('name', departmentName)
-      .single();
+    // Find department ID
+    const depsRef = collection(db, 'departments');
+    const depsSnapshot = await getDocs(query(depsRef, where('name', '==', departmentName)));
     
-    if (deptError || !departmentData) {
-      console.error(`Erro ao buscar departamento ${departmentName}:`, deptError);
+    if (depsSnapshot.empty) {
+      console.error('Department not found:', departmentName);
       return false;
     }
     
-    // Update order for each member
-    const updates = members.map((member, index) => 
-      supabase
-        .from('team_members')
-        .update({ 
-          display_order: index,
-          department_id: departmentData.id
-        })
-        .eq('id', member.id)
-    );
+    const departmentId = depsSnapshot.docs[0].id;
     
-    // Execute all updates
-    const results = await Promise.all(updates);
+    const batch = writeBatch(db);
     
-    // Check for errors
-    const hasErrors = results.some(result => result.error);
-    if (hasErrors) {
-      console.error('Erro ao atualizar ordem dos membros');
-      return false;
-    }
+    members.forEach((member, index) => {
+      const memberRef = doc(db, 'team_members', member.id);
+      batch.update(memberRef, { 
+        display_order: index,
+        department_id: departmentId
+      });
+    });
     
-    // Verify if order was saved correctly
-    const { data: verifyData, error: verifyError } = await supabase
-      .from('team_members')
-      .select('id, display_order')
-      .eq('department_id', departmentData.id)
-      .order('display_order', { ascending: true });
-    
-    if (verifyError || !verifyData) {
-      console.error('Erro ao verificar ordem dos membros:', verifyError);
-      return false;
-    }
-    
-    // Compare saved order with desired order
-    const ordersMatch = verifyData.every((item, index) => 
-      item.id === members[index].id && item.display_order === index
-    );
-    
-    if (!ordersMatch) {
-      console.error('Ordem dos membros não foi salva corretamente');
-      return false;
-    }
-    
+    await batch.commit();
     return true;
   } catch (error) {
     console.error('Erro ao atualizar ordem dos membros:', error);
@@ -641,48 +588,21 @@ export const updateMembersOrder = async (departmentName: string, members: TeamMe
   }
 };
 
-// Add new function to update departments order
+// Update departments order
 export const updateDepartmentsOrder = async (departments: Department[]): Promise<boolean> => {
   try {
-    // Update order for each department
-    const updates = departments.map((dept, index) => 
-      supabase
-        .from('departments')
-        .update({ display_order: index })
-        .eq('name', dept.name)
-    );
+    const batch = writeBatch(db);
     
-    // Execute all updates
-    const results = await Promise.all(updates);
-    
-    // Check for errors
-    const hasErrors = results.some(result => result.error);
-    if (hasErrors) {
-      console.error('Erro ao atualizar ordem dos departamentos');
-      return false;
+    for (const [index, dept] of departments.entries()) {
+      const depsRef = collection(db, 'departments');
+      const depsSnapshot = await getDocs(query(depsRef, where('name', '==', dept.name)));
+      
+      if (!depsSnapshot.empty) {
+        batch.update(depsSnapshot.docs[0].ref, { display_order: index });
+      }
     }
     
-    // Verify if order was saved correctly
-    const { data: verifyData, error: verifyError } = await supabase
-      .from('departments')
-      .select('name, display_order')
-      .order('display_order', { ascending: true });
-    
-    if (verifyError || !verifyData) {
-      console.error('Erro ao verificar ordem dos departamentos:', verifyError);
-      return false;
-    }
-    
-    // Compare saved order with desired order
-    const ordersMatch = verifyData.every((item, index) => 
-      item.name === departments[index].name && item.display_order === index
-    );
-    
-    if (!ordersMatch) {
-      console.error('Ordem dos departamentos não foi salva corretamente');
-      return false;
-    }
-    
+    await batch.commit();
     return true;
   } catch (error) {
     console.error('Erro ao atualizar ordem dos departamentos:', error);
@@ -690,45 +610,73 @@ export const updateDepartmentsOrder = async (departments: Department[]): Promise
   }
 };
 
-// Delete team member with inventory check
-export const deleteTeamMember = async (memberId: string, isDirector: boolean): Promise<{ success: boolean; error?: string }> => {
+// Delete team member
+export const deleteTeamMember = async (memberId: string, isDirector: boolean, userId?: string): Promise<{ success: boolean; error?: string }> => {
   try {
-    // For regular team members (not directors), check if they have assigned inventory items
+    console.log(`[deleteTeamMember] Removendo ${isDirector ? 'diretor' : 'membro'} ID: ${memberId}`);
+    
+    // For regular team members, check inventory
     if (!isDirector) {
-      const { data: inventoryItems, error: inventoryError } = await supabase
-        .from('inventory_items')
-        .select('id, name')
-        .eq('assigned_to', memberId);
-
-      if (inventoryError) {
-        console.error('Error checking inventory items:', inventoryError);
-        return { success: false, error: 'Erro ao verificar itens do inventário' };
-      }
-
-      // If the member has assigned inventory items, prevent deletion
-      if (inventoryItems && inventoryItems.length > 0) {
-        const itemNames = inventoryItems.map(item => item.name).join(', ');
+      const inventoryRef = collection(db, 'inventory_items');
+      const inventoryQuery = userId
+        ? query(inventoryRef, where('assigned_to', '==', memberId), where('user_id', '==', userId))
+        : query(inventoryRef, where('assigned_to', '==', memberId));
+      const inventorySnapshot = await getDocs(inventoryQuery);
+      
+      if (!inventorySnapshot.empty) {
+        const itemNames = inventorySnapshot.docs.map(doc => doc.data().name).join(', ');
         return { 
           success: false, 
           error: `Não é possível remover este membro pois ele possui itens do inventário atribuídos: ${itemNames}. Primeiro desatribua os itens do inventário.` 
         };
       }
     }
-
-    // Proceed with deletion if no inventory items are assigned
-    const { error } = await supabase
-      .from(isDirector ? 'directors' : 'team_members')
-      .delete()
-      .eq('id', memberId);
-
-    if (error) {
-      console.error('Error deleting team member:', error);
-      return { success: false, error: 'Erro ao remover membro da equipe' };
+    
+    const collectionName = isDirector ? 'directors' : 'team_members';
+    console.log(`[deleteTeamMember] Deletando de ${collectionName}: ${memberId}`);
+    
+    // If userId provided, verify ownership before deleting
+    const memberRef = doc(db, collectionName, memberId);
+    if (userId) {
+      const memberSnap = await getDoc(memberRef);
+      if (!memberSnap.exists() || memberSnap.data().user_id !== userId) {
+        return { success: false, error: 'Membro não encontrado ou não pertence ao usuário' };
+      }
     }
-
+    
+    await deleteDoc(memberRef);
+    
+    console.log(`[deleteTeamMember] Sucesso: ${memberId} removido`);
     return { success: true };
-  } catch (error) {
-    console.error('Error in deleteTeamMember:', error);
-    return { success: false, error: 'Erro inesperado ao remover membro' };
+  } catch (error: any) {
+    console.error('[deleteTeamMember] Erro:', error);
+    return { success: false, error: `Erro ao remover membro: ${error.message || 'Erro desconhecido'}` };
+  }
+};
+
+// Delete department
+export const deleteDepartment = async (departmentName: string, userId?: string): Promise<boolean> => {
+  try {
+    console.log(`[deleteDepartment] Removendo departamento: ${departmentName}`);
+    
+    const depsRef = collection(db, 'departments');
+    const depsQuery = userId
+      ? query(depsRef, where('name', '==', departmentName), where('user_id', '==', userId))
+      : query(depsRef, where('name', '==', departmentName));
+    const depsSnapshot = await getDocs(depsQuery);
+    
+    if (depsSnapshot.empty) {
+      console.error('[deleteDepartment] Departamento não encontrado:', departmentName);
+      return false;
+    }
+    
+    console.log(`[deleteDepartment] Deletando documento ID: ${depsSnapshot.docs[0].id}`);
+    await deleteDoc(depsSnapshot.docs[0].ref);
+    
+    console.log(`[deleteDepartment] Sucesso: ${departmentName} removido`);
+    return true;
+  } catch (error: any) {
+    console.error('[deleteDepartment] Erro:', error);
+    return false;
   }
 };

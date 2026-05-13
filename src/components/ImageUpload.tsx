@@ -1,5 +1,4 @@
 import React, { useCallback } from 'react';
-import { supabase } from '../lib/supabase';
 import toast from 'react-hot-toast';
 import { Upload } from 'lucide-react';
 

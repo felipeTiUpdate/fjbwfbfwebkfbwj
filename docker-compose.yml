@@ -1,0 +1,29 @@
+version: '3.8'
+
+services:
+  app:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: orb-tree-app
+    ports:
+      - "5555:80"
+    restart: unless-stopped
+    environment:
+      - NODE_ENV=production
+    # Optional: if you need to persist logs or other data
+    # volumes:
+    #   - ./logs:/var/log/nginx
+
+  # Optional: Add Nginx Proxy Manager for SSL/HTTPS
+  # npm:
+  #   image: jc21/nginx-proxy-manager:latest
+  #   container_name: npm
+  #   ports:
+  #     - "80:80"
+  #     - "443:443"
+  #     - "81:81"
+  #   volumes:
+  #     - ./npm-data:/data
+  #     - ./npm-letsencrypt:/etc/letsencrypt
+  #   restart: unless-stopped

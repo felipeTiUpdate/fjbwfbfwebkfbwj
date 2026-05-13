@@ -1,7 +1,7 @@
 import React from 'react';
 import { X } from 'lucide-react';
 import { TeamMember } from '../types';
-import { supabase } from '../lib/supabase';
+import { db, collection, query, where, getDocs } from '../lib/firebase';
 
 interface InventoryItem {
   id: string;
@@ -21,13 +21,21 @@ export const InventoryModal: React.FC<InventoryModalProps> = ({ member, onClose 
   React.useEffect(() => {
     const fetchItems = async () => {
       try {
-        const { data, error } = await supabase
-          .from('inventory_items')
-          .select('id, name, identifier')
-          .eq('assigned_to', member.id);
-
-        if (error) throw error;
-        setItems(data || []);
+        const itemsRef = collection(db, 'inventory_items');
+        const q = query(itemsRef, where('assigned_to', '==', member.id));
+        const snapshot = await getDocs(q);
+        
+        const itemsList: InventoryItem[] = [];
+        snapshot.forEach((doc) => {
+          const data = doc.data();
+          itemsList.push({ 
+            id: doc.id, 
+            name: data.name, 
+            identifier: data.identifier 
+          });
+        });
+        
+        setItems(itemsList);
       } catch (error) {
         console.error('Erro ao carregar itens:', error);
       } finally {
@@ -39,8 +47,8 @@ export const InventoryModal: React.FC<InventoryModalProps> = ({ member, onClose 
   }, [member.id]);
 
   return (
-    <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50">
-      <div className="bg-white p-6 rounded-lg shadow-xl max-w-md w-full">
+    <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50 p-4">
+      <div className="bg-white p-6 rounded-lg shadow-xl max-w-md w-full max-h-[90vh] overflow-y-auto">
         <div className="flex justify-between items-center mb-4">
           <h2 className="text-xl font-bold">Inventário de {member.name}</h2>
           <button

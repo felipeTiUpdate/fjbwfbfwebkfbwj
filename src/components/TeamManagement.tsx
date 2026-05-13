@@ -5,8 +5,8 @@ import toast from 'react-hot-toast';
 import { v4 as uuidv4 } from 'uuid';
 import { ImageUpload } from './ImageUpload';
 import { DragDropContext, Droppable, Draggable } from 'react-beautiful-dnd';
-import { addTeamMember, updateMembersOrder, updateDepartmentsOrder, updateDepartmentWhatsApp, deleteTeamMember } from '../lib/api';
-import { SolidesEmployeesList } from './SolidesEmployeesList';
+import { addDepartment, addTeamMember, updateDepartmentName, updateMembersOrder, updateDepartmentsOrder, updateDepartmentWhatsApp, deleteTeamMember, deleteDepartment } from '../lib/api';
+
 import { InventoryList } from './InventoryList';
 import { SubDepartmentManagement } from './SubDepartmentManagement';
 
@@ -14,19 +14,23 @@ interface TeamManagementProps {
   teamData: TeamData;
   onUpdateTeamData: (newData: TeamData) => void;
   onClose: () => void;
+  userId?: string;
 }
 
 export const TeamManagement: React.FC<TeamManagementProps> = ({ 
   teamData, 
   onUpdateTeamData,
-  onClose 
+  onClose,
+  userId
 }) => {
-  const [activeTab, setActiveTab] = useState<'members' | 'departments' | 'solides' | 'inventory'>('members');
+  const [activeTab, setActiveTab] = useState<'members' | 'departments' | 'inventory'>('members');
   const [showAddMemberForm, setShowAddMemberForm] = useState(false);
   const [showAddDepartmentForm, setShowAddDepartmentForm] = useState(false);
   const [editingMember, setEditingMember] = useState<TeamMember | null>(null);
   const [editingDepartment, setEditingDepartment] = useState<Department | null>(null);
+  const [editingDepartmentOriginalName, setEditingDepartmentOriginalName] = useState<string | null>(null);
   const [editingWhatsAppGroup, setEditingWhatsAppGroup] = useState<{name: string, link: string} | null>(null);
+
   const [selectedDepartment, setSelectedDepartment] = useState<string | null>(null);
   const [showSubDepartments, setShowSubDepartments] = useState(false);
   const [newMember, setNewMember] = useState<Partial<TeamMember>>({
@@ -181,7 +185,7 @@ export const TeamManagement: React.FC<TeamManagementProps> = ({
         contacts: newMember.contacts
       };
 
-      const success = await addTeamMember(member);
+      const success = await addTeamMember(member, userId);
       
       if (!success) {
         toast.dismiss(loadingToast);
@@ -246,6 +250,14 @@ export const TeamManagement: React.FC<TeamManagementProps> = ({
         members: []
       };
 
+      const insertedDepartmentId = await addDepartment(department, userId);
+
+      if (!insertedDepartmentId) {
+        toast.dismiss(loadingToast);
+        toast.error('Erro ao salvar departamento no banco de dados');
+        return;
+      }
+
       const updatedTeamData = {
         ...teamData,
         departments: [...teamData.departments, department]
@@ -275,7 +287,7 @@ export const TeamManagement: React.FC<TeamManagementProps> = ({
     const loadingToast = toast.loading('Removendo membro...');
 
     try {
-      const result = await deleteTeamMember(member.id, member.department === 'Diretoria');
+      const result = await deleteTeamMember(member.id, member.department === 'Diretoria', userId);
 
       if (result.success) {
         const updatedTeamData = { ...teamData };
@@ -303,7 +315,7 @@ export const TeamManagement: React.FC<TeamManagementProps> = ({
     }
   };
 
-  const handleRemoveDepartment = (departmentName: string) => {
+  const handleRemoveDepartment = async (departmentName: string) => {
     const department = teamData.departments.find(d => d.name === departmentName);
     if (!department) return;
 
@@ -313,14 +325,30 @@ export const TeamManagement: React.FC<TeamManagementProps> = ({
     }
 
     if (!window.confirm(`Tem certeza que deseja remover o departamento ${departmentName}?`)) return;
+    const loadingToast = toast.loading('Removendo departamento...');
 
-    const updatedTeamData = {
-      ...teamData,
-      departments: teamData.departments.filter(d => d.name !== departmentName)
-    };
+    try {
+      const success = await deleteDepartment(departmentName, userId);
 
-    onUpdateTeamData(updatedTeamData);
-    toast.success(`Departamento ${departmentName} removido com sucesso`);
+      if (!success) {
+        toast.dismiss(loadingToast);
+        toast.error('Erro ao remover departamento do banco de dados');
+        return;
+      }
+
+      const updatedTeamData = {
+        ...teamData,
+        departments: teamData.departments.filter(d => d.name !== departmentName)
+      };
+
+      onUpdateTeamData(updatedTeamData);
+      toast.dismiss(loadingToast);
+      toast.success(`Departamento ${departmentName} removido com sucesso`);
+    } catch (error) {
+      console.error('Erro ao remover departamento:', error);
+      toast.dismiss(loadingToast);
+      toast.error('Erro inesperado ao remover departamento');
+    }
   };
 
   const handleEditMember = () => {
@@ -344,19 +372,60 @@ export const TeamManagement: React.FC<TeamManagementProps> = ({
     toast.success('Membro atualizado com sucesso');
   };
 
-  const handleEditDepartment = () => {
-    if (!editingDepartment) return;
+  const handleEditDepartment = async () => {
+    if (!editingDepartment || !editingDepartmentOriginalName) return;
 
-    const updatedTeamData = {
-      ...teamData,
-      departments: teamData.departments.map(d =>
-        d.name === editingDepartment.name ? editingDepartment : d
-      )
-    };
+    const loadingToast = toast.loading('Salvando departamento...');
 
-    onUpdateTeamData(updatedTeamData);
+    try {
+      if (editingDepartment.name !== editingDepartmentOriginalName) {
+        const renamed = await updateDepartmentName(editingDepartmentOriginalName, editingDepartment.name, userId);
+        if (!renamed) {
+          toast.dismiss(loadingToast);
+          toast.error('Erro ao atualizar nome do departamento');
+          return;
+        }
+      }
+
+      const originalDepartment = teamData.departments.find(d => d.name === editingDepartmentOriginalName);
+      const whatsappChanged = editingDepartment.whatsappGroup !== (originalDepartment?.whatsappGroup || '');
+
+      if (whatsappChanged) {
+        const whatsappUpdated = await updateDepartmentWhatsApp(
+          editingDepartment.name,
+          editingDepartment.whatsappGroup || '',
+          userId
+        );
+
+        if (!whatsappUpdated) {
+          toast.dismiss(loadingToast);
+          toast.error('Erro ao atualizar link do grupo WhatsApp');
+          return;
+        }
+      }
+
+      const updatedTeamData = {
+        ...teamData,
+        departments: teamData.departments.map(d =>
+          d.name === editingDepartmentOriginalName ? editingDepartment : d
+        )
+      };
+
+      onUpdateTeamData(updatedTeamData);
+      toast.dismiss(loadingToast);
+      toast.success('Departamento atualizado com sucesso');
+      setEditingDepartment(null);
+      setEditingDepartmentOriginalName(null);
+    } catch (error) {
+      toast.dismiss(loadingToast);
+      toast.error('Erro ao atualizar departamento');
+      console.error('Erro ao atualizar departamento:', error);
+    }
+  };
+
+  const handleCancelEditDepartment = () => {
     setEditingDepartment(null);
-    toast.success('Departamento atualizado com sucesso');
+    setEditingDepartmentOriginalName(null);
   };
 
   const handleUpdateWhatsAppGroup = async () => {
@@ -364,7 +433,8 @@ export const TeamManagement: React.FC<TeamManagementProps> = ({
 
     const success = await updateDepartmentWhatsApp(
       editingWhatsAppGroup.name,
-      editingWhatsAppGroup.link
+      editingWhatsAppGroup.link,
+      userId
     );
 
     if (success) {
@@ -415,12 +485,6 @@ export const TeamManagement: React.FC<TeamManagementProps> = ({
             Departamentos
           </button>
           <button
-            className={`px-4 py-2 ${activeTab === 'solides' ? 'text-orange-500 border-b-2 border-orange-500' : 'text-gray-500'}`}
-            onClick={() => setActiveTab('solides')}
-          >
-            Solides
-          </button>
-          <button
             className={`px-4 py-2 ${activeTab === 'inventory' ? 'text-orange-500 border-b-2 border-orange-500' : 'text-gray-500'}`}
             onClick={() => setActiveTab('inventory')}
           >
@@ -431,11 +495,6 @@ export const TeamManagement: React.FC<TeamManagementProps> = ({
         <div className="overflow-auto flex-1 p-4">
           {activeTab === 'inventory' ? (
             <InventoryList 
-              teamData={teamData}
-              onUpdateTeamData={onUpdateTeamData}
-            />
-          ) : activeTab === 'solides' ? (
-            <SolidesEmployeesList 
               teamData={teamData}
               onUpdateTeamData={onUpdateTeamData}
             />
@@ -507,7 +566,10 @@ export const TeamManagement: React.FC<TeamManagementProps> = ({
                                   <Users size={16} />
                                 </button>
                                 <button
-                                  onClick={() => setEditingDepartment(department)}
+                                  onClick={() => {
+                                    setEditingDepartment({ ...department });
+                                    setEditingDepartmentOriginalName(department.name);
+                                  }}
                                   className="text-blue-500 hover:text-blue-700"
                                 >
                                   <Edit size={16} />

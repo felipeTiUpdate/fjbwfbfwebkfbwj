@@ -2,7 +2,85 @@
 @tailwind components;
 @tailwind utilities;
 
-/* Fix for input fields */
+/* ============================================================
+   DESIGN SYSTEM — Agenda T.I (Inter + Gold accent)
+   ============================================================ */
+:root {
+  --bg-primary: #0f0f11;
+  --bg-secondary: #1a1a1c;
+  --bg-tertiary: #1e1e20;
+  --bg-elevated: #252527;
+
+  --surface-1: #1e1e20;
+  --surface-2: #252527;
+  --surface-3: #2a2a2c;
+  --surface-hover: #2e2e30;
+
+  --text-primary: #e9e9ea;
+  --text-secondary: #a0a0a8;
+  --text-tertiary: #6b6b75;
+  --text-muted: #4a4a52;
+  --text: #e9e9ea;
+
+  --border-subtle: rgba(255, 255, 255, 0.06);
+  --border-default: rgba(255, 255, 255, 0.10);
+  --border-strong: rgba(255, 255, 255, 0.18);
+
+  --accent: #f5a623;
+  --accent-light: #ffcc4d;
+  --accent-muted: #e09000;
+  --accent-primary: #f5a623;
+  --accent-primary-hover: #e09000;
+  --accent-secondary: #ffcc4d;
+  --accent-glow: rgba(245, 166, 35, 0.4);
+  --accent-glow-strong: rgba(245, 166, 35, 0.35);
+  --accent-gradient: linear-gradient(135deg, #f5a623, #ffcc4d);
+
+  --success: #10b981;
+  --warning: #f59e0b;
+  --danger: #ef4444;
+  --info: #06b6d4;
+
+  --radius-sm: 6px;
+  --radius-md: 8px;
+  --radius-lg: 12px;
+  --radius-xl: 16px;
+
+  --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.5);
+  --shadow-md: 0 4px 12px rgba(0, 0, 0, 0.5);
+  --shadow-lg: 0 8px 24px rgba(0, 0, 0, 0.6);
+  --shadow-xl: 0 16px 48px rgba(0, 0, 0, 0.7);
+}
+
+/* ============================================================
+   BASE
+   ============================================================ */
+html, body {
+  margin: 0;
+  min-height: 100%;
+  color-scheme: dark;
+  background: transparent;
+}
+#root {
+  margin: 0;
+  min-height: 100%;
+  /* Sem background-color — deixa o .hexagon-bg (z-index:-3) e os
+     gradients do body (::before/::after) aparecerem por trás. */
+  background: transparent;
+}
+
+html { scroll-behavior: smooth; font-size: 14px; }
+
+body {
+  font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  color: var(--text-primary);
+  line-height: 1.5;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  min-height: 100vh;
+}
+
+/* Form inputs (preserve white-bg in modals) */
 input {
   -webkit-appearance: none;
   -moz-appearance: none;
@@ -10,8 +88,6 @@ input {
   background-color: white !important;
   color: #333 !important;
 }
-
-/* Ensure inputs are properly styled and interactive */
 input[type="text"],
 input[type="email"],
 input[type="tel"],
@@ -20,32 +96,15 @@ input[type="password"] {
   color: #333 !important;
   border: 1px solid #d1d5db !important;
 }
-
-/* Fix for iOS devices */
 @supports (-webkit-touch-callout: none) {
-  input {
-    font-size: 16px; /* Prevents zoom on focus in iOS */
-  }
+  input { font-size: 16px; }
 }
 
-/* Fix for form modal */
-.fixed.inset-0.bg-black.bg-opacity-50 {
-  z-index: 9999;
-}
-
-/* Ensure modals are above everything else */
-.fixed.inset-0.bg-black.bg-opacity-50.flex.items-center.justify-center.z-50 {
-  z-index: 9999;
-}
-
-/* Fix for modal content */
+/* Modal stacking */
+.fixed.inset-0.bg-black.bg-opacity-50 { z-index: 9999; }
+.fixed.inset-0.bg-black.bg-opacity-50.flex.items-center.justify-center.z-50 { z-index: 9999; }
 .bg-white.p-6.rounded-lg.shadow-xl.max-w-md.w-full,
-.bg-white.p-8.rounded-lg.shadow-xl.max-w-md.w-full {
-  position: relative;
-  z-index: 10000;
-}
-
-/* Fix for input fields in modals */
+.bg-white.p-8.rounded-lg.shadow-xl.max-w-md.w-full { position: relative; z-index: 10000; }
 .bg-white.p-6.rounded-lg.shadow-xl.max-w-md.w-full input,
 .bg-white.p-8.rounded-lg.shadow-xl.max-w-md.w-full input {
   background-color: white !important;
@@ -54,94 +113,216 @@ input[type="password"] {
   z-index: 10001;
   position: relative;
 }
+.overflow-auto { max-height: calc(100vh - 2rem); padding-bottom: 2rem; }
+.rounded-full.overflow-hidden { display: flex; align-items: center; justify-content: center; }
+.rounded-full.overflow-hidden img { width: 100%; height: 100%; object-fit: cover; object-position: center; }
 
-/* Melhorias para o modo de edição */
-.overflow-auto {
-  max-height: calc(100vh - 2rem);
-  padding-bottom: 2rem;
+/* ============================================================
+   AVATAR-RING (gradient border + glow) — assinatura visual
+   ============================================================ */
+.avatar-ring {
+  border-radius: 9999px;
+  padding: 3px;
+  background: linear-gradient(135deg, rgba(255,180,60,0.7), rgba(245,120,20,0.5), rgba(255,180,60,0.7));
+  box-shadow: 0 0 18px rgba(245,166,35,0.25), 0 0 40px rgba(245,166,35,0.08);
+  overflow: hidden;
 }
-
-/* Melhorias para as imagens de perfil */
-.rounded-full.overflow-hidden {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-}
-
-.rounded-full.overflow-hidden img {
+.avatar-ring img,
+.avatar-ring > * {
+  border-radius: 9999px;
   width: 100%;
   height: 100%;
   object-fit: cover;
   object-position: center;
+  display: block;
 }
 
-/* Animações para o modo bolha */
-@keyframes floatBubble {
-  0% { transform: translate(-50%, -50%); }
-  50% { transform: translate(calc(-50% + 5px), calc(-50% - 5px)); }
-  100% { transform: translate(-50%, -50%); }
+/* ============================================================
+   HEXAGONAL BACKGROUND (matches sobre.html / app.html da Agenda T.I)
+   Use mounting <HexagonBackground /> as first child in the app.
+   ============================================================ */
+.hexagon-bg {
+  position: fixed;
+  inset: 0;
+  z-index: -2;
+  overflow: hidden;
+  /* TRANSPARENTE — deixa o SpaceBackground (z-index:-3) aparecer por tras.
+     Hexágonos ficam como overlay sutil sobre o espaço. */
+  background: transparent;
+  /* Reduz opacidade global para não dominar o espaço */
+  opacity: 0.45;
+  mix-blend-mode: screen;
 }
 
-@keyframes pulseBubble {
-  0% { transform: scale(1); }
-  50% { transform: scale(1.05); }
-  100% { transform: scale(1); }
+.hexagon-grid {
+  position: absolute;
+  width: 200%;
+  height: 200%;
+  top: -50%;
+  left: -50%;
+  /* Stroke em laranja escuro tematizado (não cinza) com baixa opacidade
+     pra integrar com o ambient glow dourado sem competir com o conteúdo. */
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='100' height='115' viewBox='0 0 100 115'%3E%3Cpath d='M50 0L100 28.87v57.74L50 115 0 86.61V28.87z' fill='none' stroke='%23f5a623' stroke-opacity='0.18' stroke-width='1'/%3E%3C/svg%3E");
+  background-size: 100px 115px;
+  opacity: 0.6;
+  animation: hexGridMove 60s linear infinite;
 }
 
-@keyframes bubbleBackground {
-  0% { background-position: 0 0; }
-  100% { background-position: 100px 100px; }
+@keyframes hexGridMove {
+  0%   { transform: translate(0, 0); }
+  100% { transform: translate(50px, 57.5px); }
 }
 
-/* Estilo para o fundo do modo bolha */
-.bubble-background {
-  background-color: #1a1a1a;
-  background-image: radial-gradient(circle, rgba(128, 0, 128, 0.1) 1px, transparent 1px);
-  background-size: 50px 50px;
-  animation: bubbleBackground 60s linear infinite;
+.hexagon-container {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
 }
 
-/* Estilo para bolhas arrastáveis */
-.draggable-bubble {
-  cursor: move;
-  transition: transform 0.2s ease-out;
+/* Floating individual hexagons — gradient ÂMBAR escuro (não cinza) */
+.hex {
+  position: absolute;
+  width: 120px;
+  height: 138px;
+  clip-path: polygon(50% 0%, 100% 25%, 100% 75%, 50% 100%, 0% 75%, 0% 25%);
+  background: linear-gradient(135deg, #3a2a14 0%, #1f140a 100%);
+  opacity: 0;
+  animation: hexFloat 8s ease-in-out infinite;
+  box-shadow: inset 0 0 30px rgba(0,0,0,0.5);
+}
+.hex::before {
+  content: '';
+  position: absolute;
+  inset: 2px;
+  clip-path: polygon(50% 0%, 100% 25%, 100% 75%, 50% 100%, 0% 75%, 0% 25%);
+  /* Camada interna mais escura, mantendo o tom quente */
+  background: linear-gradient(135deg, #2a1d0e 0%, #150d05 100%);
+}
+.hex::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  clip-path: polygon(50% 0%, 100% 25%, 100% 75%, 50% 100%, 0% 75%, 0% 25%);
+  background: radial-gradient(ellipse at center, rgba(245, 166, 35, 0.15), transparent 70%);
+  opacity: 0;
+  transition: opacity 0.5s ease;
+}
+.hex.glow::after { opacity: 1; }
+.hex.glow {
+  box-shadow: 0 0 40px rgba(245, 166, 35, 0.3), inset 0 0 30px rgba(245, 166, 35, 0.1);
 }
 
-.draggable-bubble:hover {
-  z-index: 100;
+@keyframes hexFloat {
+  0%, 100% { opacity: 0.3; transform: translateY(0) scale(1); }
+  50%      { opacity: 0.6; transform: translateY(-10px) scale(1.02); }
 }
 
-/* Efeito de brilho para as bolhas */
-.bubble-glow {
-  box-shadow: 0 0 15px rgba(255, 165, 0, 0.5);
-  transition: box-shadow 0.3s ease;
+/* Hexagon positions and delays */
+.hex:nth-child(1)  { top: 5%;  left: 5%;  animation-delay: 0s;   width: 80px;  height: 92px; }
+.hex:nth-child(2)  { top: 15%; left: 85%; animation-delay: 1s;   width: 100px; height: 115px; }
+.hex:nth-child(3)  { top: 30%; left: 10%; animation-delay: 2s;   width: 140px; height: 161px; }
+.hex:nth-child(4)  { top: 45%; left: 75%; animation-delay: 0.5s; width: 90px;  height: 104px; }
+.hex:nth-child(5)  { top: 60%; left: 20%; animation-delay: 1.5s; width: 110px; height: 127px; }
+.hex:nth-child(6)  { top: 75%; left: 80%; animation-delay: 2.5s; width: 130px; height: 150px; }
+.hex:nth-child(7)  { top: 85%; left: 40%; animation-delay: 3s;   width: 70px;  height: 81px;  }
+.hex:nth-child(8)  { top: 10%; left: 45%; animation-delay: 0.8s; width: 95px;  height: 110px; }
+.hex:nth-child(9)  { top: 50%; left: 50%; animation-delay: 1.8s; width: 160px; height: 184px; }
+.hex:nth-child(10) { top: 70%; left: 5%;  animation-delay: 2.2s; width: 85px;  height: 98px;  }
+.hex:nth-child(11) { top: 25%; left: 65%; animation-delay: 3.5s; width: 75px;  height: 86px;  }
+.hex:nth-child(12) { top: 90%; left: 15%; animation-delay: 4s;   width: 100px; height: 115px; }
+
+/* Central glowing hex */
+.hex-center {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  width: 200px;
+  height: 230px;
+  clip-path: polygon(50% 0%, 100% 25%, 100% 75%, 50% 100%, 0% 75%, 0% 25%);
+  background: linear-gradient(135deg, #f5a623 0%, #ffcc4d 50%, #f5a623 100%);
+  opacity: 0.08;
+  animation: hexPulseCenter 4s ease-in-out infinite;
+  filter: blur(40px);
+}
+@keyframes hexPulseCenter {
+  0%, 100% { opacity: 0.05; transform: translate(-50%, -50%) scale(1); }
+  50%      { opacity: 0.12; transform: translate(-50%, -50%) scale(1.1); }
 }
 
-.bubble-glow:hover {
-  box-shadow: 0 0 25px rgba(255, 165, 0, 0.8);
+/* Floating particles */
+.hex-particle {
+  position: absolute;
+  width: 4px;
+  height: 4px;
+  background: rgba(245, 166, 35, 0.6);
+  border-radius: 50%;
+  animation: particleFloat 10s linear infinite;
+  box-shadow: 0 0 10px rgba(245, 166, 35, 0.8);
+}
+@keyframes particleFloat {
+  0%   { transform: translateY(100vh) rotate(0deg);   opacity: 0; }
+  10%  { opacity: 1; }
+  90%  { opacity: 1; }
+  100% { transform: translateY(-100vh) rotate(720deg); opacity: 0; }
+}
+.hex-particle:nth-child(13) { left: 10%; animation-delay: 0s;   animation-duration: 12s; }
+.hex-particle:nth-child(14) { left: 20%; animation-delay: 2s;   animation-duration: 10s; }
+.hex-particle:nth-child(15) { left: 30%; animation-delay: 4s;   animation-duration: 14s; }
+.hex-particle:nth-child(16) { left: 40%; animation-delay: 1s;   animation-duration: 11s; }
+.hex-particle:nth-child(17) { left: 50%; animation-delay: 3s;   animation-duration: 13s; }
+.hex-particle:nth-child(18) { left: 60%; animation-delay: 5s;   animation-duration: 9s;  }
+.hex-particle:nth-child(19) { left: 70%; animation-delay: 2.5s; animation-duration: 15s; }
+.hex-particle:nth-child(20) { left: 80%; animation-delay: 0.5s; animation-duration: 12s; }
+.hex-particle:nth-child(21) { left: 90%; animation-delay: 3.5s; animation-duration: 10s; }
+
+/* Background ambient glow + vignette (over hexagon-bg, under content) */
+body::before {
+  content: '';
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: -2;
+  background:
+    radial-gradient(ellipse at 20% 0%,   rgba(245, 166, 35, 0.15), transparent 50%),
+    radial-gradient(ellipse at 80% 100%, rgba(245, 166, 35, 0.08), transparent 55%),
+    radial-gradient(ellipse at 50% 50%,  rgba(255, 204, 77, 0.06), transparent 70%);
+  animation: bgPulse 12s ease-in-out infinite alternate;
+}
+body::after {
+  content: '';
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: -1;
+  /* Vinheta sutil — preto puro causa percepção de cinza esmaecido sobre o
+     gradient ambar. Reduzido pra 0.20 e transparente até 60% do raio. */
+  background: radial-gradient(ellipse at center, transparent 60%, rgba(0, 0, 0, 0.20) 100%);
+}
+@keyframes bgPulse {
+  from { opacity: 0.7; }
+  to   { opacity: 1; }
 }
 
-/* Estilos para o modo monocromático */
+/* ============================================================
+   COMPONENT BITS — apenas o que é necessário para o tema novo
+   ============================================================ */
+
+/* Connectors — subtle gradient lines (org chart) */
+.connector-h { height: 1px; background: linear-gradient(90deg, transparent, rgba(245, 166, 35, 0.5) 20%, rgba(245, 166, 35, 0.5) 80%, transparent); }
+.connector-v { width: 1px;  background: linear-gradient(180deg, rgba(245, 166, 35, 0.3), rgba(245, 166, 35, 0.5) 50%, rgba(245, 166, 35, 0.3)); }
+
+/* Drag helper (BubbleView) */
+.draggable-bubble { cursor: move; transition: transform 0.2s ease-out; }
+.draggable-bubble:hover { z-index: 100; }
+
+/* Monochrome view */
 .monochrome-background {
-  background-color: #0a0a0a;
-  background-image: radial-gradient(circle, rgba(255, 255, 255, 0.03) 1px, transparent 1px);
-  background-size: 40px 40px;
+  background: linear-gradient(135deg, #1a1a1c 0%, #0f0f11 50%, #1a1a1c 100%);
 }
-
-.monochrome-bubble {
-  filter: grayscale(100%);
-  transition: all 0.3s ease;
-}
-
-.monochrome-bubble:hover {
-  filter: grayscale(0%);
-}
-
-.director-bubble {
-  filter: none;
-  box-shadow: 0 0 20px rgba(255, 255, 255, 0.2);
-}
-
+.monochrome-bubble { filter: grayscale(100%); transition: all 0.3s ease; }
+.monochrome-bubble:hover { filter: grayscale(0%); }
+.director-bubble { filter: none; box-shadow: 0 0 20px rgba(255, 255, 255, 0.2); }
 .leader .leader-indicator {
   position: absolute;
   bottom: -5px;
@@ -157,44 +338,70 @@ input[type="password"] {
   cursor: pointer;
 }
 
-/* Estilos para os botões de modo de visualização */
+/* View-mode toggle buttons (Agenda T.I styling) */
 .view-mode-button {
-  background-color: rgba(0, 0, 0, 0.7);
-  color: white;
-  border: 1px solid rgba(255, 255, 255, 0.3);
+  background-color: rgba(255, 255, 255, 0.04);
+  color: var(--text-primary);
+  border: 1px solid var(--border-default);
   border-radius: 9999px;
-  padding: 0.5rem;
+  padding: 0.5rem 0.85rem;
   display: flex;
   align-items: center;
   gap: 0.5rem;
+  font-size: 0.85rem;
+  font-weight: 500;
   transition: all 0.2s ease;
 }
-
 .view-mode-button:hover {
-  background-color: rgba(255, 255, 255, 0.1);
+  background-color: rgba(255, 255, 255, 0.08);
+  border-color: rgba(245, 166, 35, 0.35);
+  color: var(--accent-light);
 }
-
 .view-mode-button.active {
-  background-color: white;
-  color: black;
+  background: var(--accent-gradient);
+  color: #111;
+  border-color: transparent;
+  box-shadow: 0 4px 16px var(--accent-glow-strong);
 }
 
-/* Estilos para movimento orbital */
-.orbital-element {
-  transition: transform 0.3s cubic-bezier(0.25, 0.1, 0.25, 1);
-}
+.orbital-element { transition: transform 0.3s cubic-bezier(0.25, 0.1, 0.25, 1); }
 
-/* Estilo para tecla de atalho */
 kbd {
-  font-family: monospace;
+  font-family: 'Consolas', 'Monaco', monospace;
   display: inline-block;
-  border-radius: 3px;
-  padding: 0px 4px;
-  box-shadow: 1px 1px 1px rgba(0,0,0,0.2);
-  margin: 0 0.1em;
-  background-color: #f7f7f7;
-  color: #333;
-  border: 1px solid #ccc;
+  border-radius: 4px;
+  padding: 1px 6px;
+  background: linear-gradient(180deg, #2a2a2c, #1c1c1e);
+  border: 1px solid rgba(255, 255, 255, 0.08);
   border-bottom-width: 2px;
+  margin: 0 0.1em;
+  color: var(--text-primary);
   font-size: 0.85em;
+}
+
+/* ============================================================
+   ANIMATIONS
+   ============================================================ */
+@keyframes spin-slow {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
+}
+
+.animate-spin-slow {
+  animation: spin-slow 8s linear infinite;
+}
+
+@keyframes zoom-pulse {
+  0%, 100% { transform: scale(1); }
+  50% { transform: scale(1.05); }
+}
+
+.animate-zoom-pulse {
+  animation: zoom-pulse 4s ease-in-out infinite;
+}
+
+/* Global focus ring */
+*:focus-visible {
+  outline: 2px solid rgba(245, 166, 35, 0.55);
+  outline-offset: 2px;
 }

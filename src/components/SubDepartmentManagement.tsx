@@ -4,7 +4,6 @@ import { Plus, Trash2, Edit2, X, UserPlus, Download } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { v4 as uuidv4 } from 'uuid';
 import { ImageUpload } from './ImageUpload';
-import { SolidesEmployeesList } from './SolidesEmployeesList';
 
 interface SubDepartment {
   id: string;
@@ -30,7 +29,6 @@ export const SubDepartmentManagement: React.FC<SubDepartmentManagementProps> = (
   const [subDepartments, setSubDepartments] = useState<SubDepartment[]>([]);
   const [showAddForm, setShowAddForm] = useState(false);
   const [showAddMemberForm, setShowAddMemberForm] = useState<string | null>(null);
-  const [showImportMembers, setShowImportMembers] = useState(false);
   const [newSubDepartment, setNewSubDepartment] = useState({
     name: '',
     members: []
@@ -187,13 +185,6 @@ export const SubDepartmentManagement: React.FC<SubDepartmentManagementProps> = (
                 <div className="flex justify-between items-center mb-4">
                   <h3 className="text-lg font-medium">{dept.name}</h3>
                   <div className="flex gap-2">
-                    <button
-                      onClick={() => setShowImportMembers(true)}
-                      className="text-blue-500 hover:text-blue-700"
-                      title="Importar da Solides"
-                    >
-                      <Download size={20} />
-                    </button>
                     <button
                       onClick={() => setShowAddMemberForm(dept.id)}
                       className="text-green-500 hover:text-green-700"
@@ -404,27 +395,6 @@ export const SubDepartmentManagement: React.FC<SubDepartmentManagementProps> = (
                 </button>
               </div>
             </form>
-          </div>
-        </div>
-      )}
-
-      {/* Modal para importar membros da Solides */}
-      {showImportMembers && (
-        <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-[60]">
-          <div className="bg-white p-6 rounded-lg shadow-xl max-w-4xl w-full">
-            <div className="flex justify-between items-center mb-4">
-              <h3 className="text-lg font-bold">Importar Membros da Solides</h3>
-              <button
-                onClick={() => setShowImportMembers(false)}
-                className="text-gray-500 hover:text-gray-700"
-              >
-                <X size={24} />
-              </button>
-            </div>
-            <SolidesEmployeesList
-              teamData={teamData}
-              onUpdateTeamData={onUpdateTeamData}
-            />
           </div>
         </div>
       )}

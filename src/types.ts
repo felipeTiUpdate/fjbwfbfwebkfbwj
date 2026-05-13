@@ -4,6 +4,9 @@ export interface TeamMember {
   role: string;
   imageUrl: string;
   department: string;
+  level?: 'Operacional' | 'Tático' | 'Estratégico';
+  employmentType?: string;
+  source?: string;
   contacts?: {
     whatsappGroup?: string;
     email?: string;
@@ -12,6 +15,7 @@ export interface TeamMember {
     phone?: string;
   };
   displayOrder?: number;
+  externalId?: string;
 }
 
 export interface Department {

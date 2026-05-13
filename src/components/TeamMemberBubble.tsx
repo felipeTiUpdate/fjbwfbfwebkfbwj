@@ -101,12 +101,17 @@ export const TeamMemberBubble: React.FC<TeamMemberBubbleProps> = ({
   return (
     <>
       <div 
-        className={`relative ${getBubbleSize()} rounded-full overflow-hidden group bubble-glow`}
+        className={`relative ${getBubbleSize()} rounded-full overflow-hidden group transition-all duration-500 ease-out`}
         onMouseEnter={() => setIsHovered(true)}
         onMouseLeave={() => setIsHovered(false)}
         style={{ 
-          boxShadow: `0 0 0 2px ${color}, 0 0 10px rgba(0,0,0,0.5)`,
-          transition: 'all 0.3s ease'
+          boxShadow: `
+            0 0 0 2px ${color}80, 
+            0 0 15px ${color}40,
+            0 8px 16px rgba(0,0,0,0.4)
+          `,
+          transform: isHovered ? 'scale(1.1) translateY(-5px)' : 'scale(1)',
+          zIndex: isHovered ? 100 : 1,
         }}
       >
         {/* Imagem de fundo */}
@@ -117,6 +122,24 @@ export const TeamMemberBubble: React.FC<TeamMemberBubbleProps> = ({
             className="w-full h-full object-cover"
           />
         </div>
+
+        {/* 3D Glass Effect Overlays */}
+        <div 
+          className="absolute inset-0 rounded-full pointer-events-none"
+          style={{
+            background: `linear-gradient(135deg, rgba(255,255,255,0.2) 0%, transparent 50%, rgba(0,0,0,0.4) 100%)`,
+            boxShadow: 'inset 0 0 12px rgba(0,0,0,0.5), inset 0 0 4px rgba(255,255,255,0.2)',
+          }}
+        />
+
+        {/* Specular Highlight */}
+        <div 
+          className="absolute top-[10%] left-[15%] w-[30%] h-[30%] rounded-full pointer-events-none"
+          style={{
+            background: 'radial-gradient(circle at center, rgba(255,255,255,0.4) 0%, transparent 70%)',
+            filter: 'blur(1px)',
+          }}
+        />
         
         {/* Overlay com informações */}
         <div 
