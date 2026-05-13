@@ -89,7 +89,7 @@ export const BubbleView: React.FC<BubbleViewProps> = ({
   const transformRef = useRef<any>(null);
   const orbitAnimationRef = useRef<number>();
   const lastTimeRef = useRef<number>(0);
-  const teamSignature = useMemo(() => `${computeTeamSignature(teamData)}_v3`, [teamData]);
+  const teamSignature = useMemo(() => `${computeTeamSignature(teamData)}_v4`, [teamData]);
 
   // Auto-zoom to focused planet
   useEffect(() => {
@@ -306,7 +306,7 @@ export const BubbleView: React.FC<BubbleViewProps> = ({
   useEffect(() => {
     const timer = setTimeout(() => {
       if (transformRef.current) {
-        transformRef.current.centerView(0.4, 1000); // Zoom out more to see the whole system
+        transformRef.current.centerView(0.6, 1000); // Increased from 0.4 for better visibility
       }
     }, 500);
     return () => clearTimeout(timer);
@@ -442,7 +442,7 @@ export const BubbleView: React.FC<BubbleViewProps> = ({
         angle = (45 + relativeIndex * angleStep) * (Math.PI / 180);
       }
       
-      const radius = 1300; // Increased even more for safe spacing
+      const radius = 1100; // Slightly reduced from 1300 to bring them closer
       const x = Math.cos(angle) * radius;
       const y = Math.sin(angle) * radius;
       
@@ -869,12 +869,13 @@ export const BubbleView: React.FC<BubbleViewProps> = ({
                         <RealisticPlanet
                           name={deptName}
                           color={departmentColor}
-                          size={140}
+                          size={180}
                           positionX={position.x}
                           positionY={position.y}
                         >
-                          <div className="text-white text-sm font-semibold text-center px-2 drop-shadow-[0_2px_4px_rgba(0,0,0,0.95)]" style={{
-                            textShadow: '0 0 8px rgba(0,0,0,0.9), 0 2px 4px rgba(0,0,0,0.95)',
+                          <div className="text-white text-base font-bold text-center px-2 drop-shadow-[0_2px_4px_rgba(0,0,0,0.95)]" style={{
+                            textShadow: '0 0 12px rgba(0,0,0,1), 0 2px 4px rgba(0,0,0,1)',
+                            letterSpacing: '0.05em'
                           }}>
                             {deptName}
                             {teamData.departments.find(d => d.name === deptName)?.whatsappGroup && (
@@ -933,7 +934,7 @@ export const BubbleView: React.FC<BubbleViewProps> = ({
                           onUpdate={onUpdateMember}
                           canEdit={canEdit}
                           color={departmentColor}
-                          size={item.type === 'director' ? 'medium' : 'small'}
+                          size={item.type === 'director' ? 'large' : 'medium'}
                         />
                       </div>
                     </Draggable>
